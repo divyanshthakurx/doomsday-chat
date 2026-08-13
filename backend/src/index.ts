@@ -2,23 +2,43 @@ import { WebSocketServer, WebSocket } from "ws";
 
 const wss = new WebSocketServer({ port: 8080 });
 
-let userCount = 0;
+interface User {
+  socket: WebSocket,
+  roomId: string,
+}
 
-let allSocket: WebSocket[] = [];
+
+let allSocket: User[] = [];
 
 wss.on("connection", (socket) => {
-  allSocket.push(socket);
-  console.log("user connected")
-  userCount++;
-  console.log("no of users #", userCount);
+  
+  socket.on("message", (message) => {
 
-  // brodcast message to all in room
-  socket.on("message", (e) => {
-    console.log(`message recieved # ${e.toString()} from user`)
-      allSocket.forEach((s) => {
-        if(s != socket) {
-          s.send("message from the server # " + e.toString())
-        }
+    const parsedUserMessage = JSON.parse(message as unknown as string);
+
+    if(parsedUserMessage.type === "join") {
+
+      allSocket.push({
+        socket,
+        roomId: parsedUserMessage.payload.roomId
       })
+    }
+
+    if(parsedUserMessage.type === "chat") {
+      const currentUserRoom = allSocket.find((e) => e.socket === socket)?.roomId;
+
+      if(currentUserRoom) {
+        allSocket.forEach((e) => {
+          if (e.roomId === currentUserRoom && e.socket != socket) {
+            e.socket.send(parsedUserMessage.payload.message);
+          }
+        })
+      }
+    }
+
+  })
+
+  socket.on("close", () => {
+    allSocket = allSocket.filter((x) => x.socket !== socket)
   })
 })
