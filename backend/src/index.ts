@@ -1,44 +1,69 @@
-import { WebSocketServer, WebSocket } from "ws";
+import { WebSocketServer, WebSocket, type RawData,  } from "ws";
 
 const wss = new WebSocketServer({ port: 8080 });
 
 interface User {
-  socket: WebSocket,
-  roomId: string,
+  socket: WebSocket;
+  roomId?: string;
 }
 
+interface IncomingMessage {
+  type: "join" | "chat";
+  payload: {
+    roomId?: string;
+    message?: string;
+  };
+}
 
-let allSocket: User[] = [];
+let allSockets: User[] = [];
 
-wss.on("connection", (socket) => {
-  
-  socket.on("message", (message) => {
+wss.on("connection", (socket: WebSocket) => {
+  console.log("Connection established");
 
-    const parsedUserMessage = JSON.parse(message as unknown as string);
+  socket.on("message", (rawMessage: RawData) => {
+    try {
+      const data: IncomingMessage = JSON.parse(rawMessage.toString());
 
-    if(parsedUserMessage.type === "join") {
+      if (data.type === "join" && data.payload.roomId) {
+        const existingUser = allSockets.find((u) => u.socket === socket);
 
-      allSocket.push({
-        socket,
-        roomId: parsedUserMessage.payload.roomId
-      })
-    }
-
-    if(parsedUserMessage.type === "chat") {
-      const currentUserRoom = allSocket.find((e) => e.socket === socket)?.roomId;
-
-      if(currentUserRoom) {
-        allSocket.forEach((e) => {
-          if (e.roomId === currentUserRoom && e.socket != socket) {
-            e.socket.send(parsedUserMessage.payload.message);
-          }
-        })
+        if (existingUser) {
+          existingUser.roomId = data.payload.roomId; // Update existing room
+        } else {
+          allSockets.push({
+            socket: socket,
+            roomId: data.payload.roomId,
+          });
+        }
       }
-    }
 
-  })
+      if (data.type === "chat" && data.payload.message) {
+        const currentUser = allSockets.find((u) => u.socket === socket);
+
+        // console.log("Sender Room:", currentUser?.roomId);
+        // console.log("All connected users:", allSockets.map(u => ({ roomId: u.roomId, readyState: u.socket.readyState })));
+
+        if (currentUser?.roomId) {
+          allSockets.forEach((user) => {
+            if (
+              user.roomId === currentUser.roomId &&
+              user.socket.readyState === WebSocket.OPEN
+            ) {
+              user.socket.send(data.payload.message as string);
+            }
+          });
+        }
+      }
+    } catch (err) {
+      console.error("Failed to parse message:", err);
+    }
+  });
 
   socket.on("close", () => {
-    allSocket = allSocket.filter((x) => x.socket !== socket)
-  })
-})
+    allSockets = allSockets.filter((u) => u.socket !== socket);
+  });
+
+  socket.on("error", (err) => {
+    console.error("Socket error:", err);
+  });
+});
