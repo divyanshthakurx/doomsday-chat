@@ -1,12 +1,23 @@
 import './App.css'
-import Room from './pages/Room'
+import { BrowserRouter, Route, Router, Routes } from 'react-router-dom'
+import ChatRoom from './pages/ChatRoom'
+import Home from './pages/Home'
 
 function App() {
 
 
   return (
     <>
-      <Room />
+      <BrowserRouter>
+
+          <Routes>
+
+            <Route path='/' element={<Home />} />
+            <Route path='/chat-room' element={<ChatRoom />} />
+
+          </Routes> 
+
+      </BrowserRouter>
     </>
   )
 }
